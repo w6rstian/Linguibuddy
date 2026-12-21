@@ -49,6 +49,47 @@ public class LocalDatabaseLauncherTests
     }
 
     [Fact]
+    public void PreparesTheInstalledPostgreSqlAccount()
+    {
+        var port = FreePort();
+        var serverStorage = Path.Combine(Path.GetTempPath(), "linguibuddy-pg-installed-" + Guid.NewGuid().ToString("N"));
+        var appStorage = Path.Combine(Path.GetTempPath(), "linguibuddy-pg-app-" + Guid.NewGuid().ToString("N"));
+        var data = Path.Combine(serverStorage, "data");
+        var bin = "/usr/lib/postgresql/16/bin";
+        var passwordFile = Path.Combine(serverStorage, "pw.txt");
+
+        try
+        {
+            Directory.CreateDirectory(serverStorage);
+            File.WriteAllText(passwordFile, "postgres");
+            Run(bin, "initdb", $"-D \"{data}\" --username=postgres --pwfile=\"{passwordFile}\" --auth-host=scram-sha-256 --auth-local=scram-sha-256 --encoding=UTF8 --locale=C");
+            Run(bin, "pg_ctl", $"-D \"{data}\" -l \"{Path.Combine(serverStorage, "postgres.log")}\" -o \"-p {port} -c listen_addresses=127.0.0.1 -k \\\"{data}\\\"\" -w start");
+
+            var connection =
+                $"Host=127.0.0.1;Port={port};Database=linguibuddy;Username=linguibuddy;Password=linguibuddy";
+            var started = LocalDatabaseLauncher.EnsurePostgreSql(connection, appStorage);
+
+            new Npgsql.NpgsqlConnectionStringBuilder(started).Port.Should().Be(port);
+            LocalDatabaseLauncher.CanConnectPostgreSql(started).Should().BeTrue();
+
+            using var connectionCheck = new Npgsql.NpgsqlConnection(started);
+            connectionCheck.Open();
+            using var create = new Npgsql.NpgsqlCommand("create table startup_probe(id int)", connectionCheck);
+            create.ExecuteNonQuery();
+        }
+        finally
+        {
+            if (Directory.Exists(data))
+                RunAllowFailure(bin, "pg_ctl", $"-D \"{data}\" -m fast -w stop");
+            if (Directory.Exists(serverStorage))
+                Directory.Delete(serverStorage, true);
+            StopPostgreSql(appStorage);
+            if (Directory.Exists(appStorage))
+                Directory.Delete(appStorage, true);
+        }
+    }
+
+    [Fact]
     public void StartsItsOwnPostgreSqlWhenTheConfiguredLoginIsRejected()
     {
         var occupied = FreePort();
@@ -123,6 +164,31 @@ public class LocalDatabaseLauncherTests
             CreateNoWindow = true
         });
         process?.WaitForExit(15000);
+    }
+
+    private static void Run(string bin, string fileName, string arguments)
+    {
+        if (RunAllowFailure(bin, fileName, arguments) != 0)
+            throw new InvalidOperationException($"{fileName} failed.");
+    }
+
+    private static int RunAllowFailure(string bin, string fileName, string arguments)
+    {
+        var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = Path.Combine(bin, fileName),
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
+        }) ?? throw new InvalidOperationException($"{fileName} could not be started.");
+
+        var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+        process.WaitForExit(25000);
+        if (process.ExitCode != 0)
+            Console.WriteLine(output);
+        return process.ExitCode;
     }
 
     private static void StopMongo(string storage)

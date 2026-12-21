@@ -23,12 +23,24 @@ public static class LocalDatabaseLauncher
             Timeout = 3
         };
 
-        if (CanConnectPostgreSql(settings.ConnectionString))
-            return settings.ConnectionString;
-
         if (!IsLocalHost(settings.Host))
+        {
+            if (CanConnectPostgreSql(settings.ConnectionString))
+                return settings.ConnectionString;
+
             throw new InvalidOperationException(
                 $"PostgreSQL at {settings.Host}:{settings.Port} did not accept the connection.");
+        }
+
+        // A Windows install listens as postgres/postgres. Prepare that server before
+        // the app login, so the first connection is not a rejected linguibuddy user.
+        if (IsPortOpen(settings.Host ?? "127.0.0.1", settings.Port)
+            && TryPrepareRunningPostgreSql(settings)
+            && CanConnectPostgreSql(settings.ConnectionString))
+            return settings.ConnectionString;
+
+        if (CanConnectPostgreSql(settings.ConnectionString))
+            return settings.ConnectionString;
 
         var savedPort = ReadPort(storageDirectory, "postgres-port.txt");
         if (savedPort is int runningPort)
@@ -142,7 +154,7 @@ public static class LocalDatabaseLauncher
             try
             {
                 Run(bin, "initdb",
-                    $"-D \"{data}\" --username=\"{settings.Username}\" --pwfile=\"{passwordFile}\" --auth-host=scram-sha-256 --auth-local=scram-sha-256 --encoding=UTF8",
+                    $"-D \"{data}\" --username=\"{settings.Username}\" --pwfile=\"{passwordFile}\" --auth-host=scram-sha-256 --auth-local=scram-sha-256 --encoding=UTF8 --locale=C",
                     StartTimeout);
             }
             finally
@@ -202,13 +214,83 @@ public static class LocalDatabaseLauncher
             throw new InvalidOperationException($"MongoDB exited with code {process.ExitCode}. See {log}.");
     }
 
-    private static void EnsurePostgreSqlDatabase(NpgsqlConnectionStringBuilder settings)
+    private static bool TryPrepareRunningPostgreSql(NpgsqlConnectionStringBuilder settings)
+    {
+        foreach (var password in AdminPasswords(settings))
+        {
+            var admin = new NpgsqlConnectionStringBuilder(settings.ConnectionString)
+            {
+                Username = "postgres",
+                Password = password,
+                Database = "postgres",
+                Timeout = 3
+            };
+
+            if (!CanConnectPostgreSql(admin.ConnectionString))
+                continue;
+
+            try
+            {
+                EnsureApplicationRole(admin, settings);
+                EnsurePostgreSqlDatabase(settings, admin.ConnectionString);
+                if (CanConnectPostgreSql(settings.ConnectionString))
+                    return true;
+            }
+            catch
+            {
+                // The running server is not the local postgres account this app can prepare.
+            }
+        }
+
+        if (CanConnectPostgreSql(AdminConnection(settings)))
+        {
+            EnsurePostgreSqlDatabase(settings);
+            return CanConnectPostgreSql(settings.ConnectionString);
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<string> AdminPasswords(NpgsqlConnectionStringBuilder settings)
+    {
+        var passwords = new List<string>();
+        var configured = Environment.GetEnvironmentVariable("LINGUIBUDDY_POSTGRES_ADMIN_PASSWORD");
+        if (!string.IsNullOrEmpty(configured))
+            passwords.Add(configured);
+        passwords.Add("postgres");
+        if (!string.IsNullOrEmpty(settings.Password) && !passwords.Contains(settings.Password))
+            passwords.Add(settings.Password);
+        return passwords;
+    }
+
+    private static void EnsureApplicationRole(NpgsqlConnectionStringBuilder admin, NpgsqlConnectionStringBuilder settings)
+    {
+        var role = settings.Username;
+        if (string.IsNullOrWhiteSpace(role) || !IsSafeIdentifier(role) || role == "postgres")
+            return;
+
+        var password = QuoteLiteral(settings.Password ?? "");
+        using var connection = new NpgsqlConnection(admin.ConnectionString);
+        connection.Open();
+
+        using (var exists = new NpgsqlCommand("select 1 from pg_roles where rolname = @name", connection))
+        {
+            exists.Parameters.AddWithValue("name", role);
+            var sql = exists.ExecuteScalar() == null
+                ? $"CREATE ROLE \"{role}\" LOGIN PASSWORD {password}"
+                : $"ALTER ROLE \"{role}\" LOGIN PASSWORD {password}";
+            using var command = new NpgsqlCommand(sql, connection);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private static void EnsurePostgreSqlDatabase(NpgsqlConnectionStringBuilder settings, string? adminConnection = null)
     {
         var database = settings.Database;
         if (string.IsNullOrWhiteSpace(database) || !IsSafeIdentifier(database))
             return;
 
-        using var connection = new NpgsqlConnection(AdminConnection(settings));
+        using var connection = new NpgsqlConnection(adminConnection ?? AdminConnection(settings));
         connection.Open();
 
         using (var exists = new NpgsqlCommand("select 1 from pg_database where datname = @name", connection))
@@ -218,9 +300,15 @@ public static class LocalDatabaseLauncher
                 return;
         }
 
-        using var create = new NpgsqlCommand($"CREATE DATABASE \"{database}\"", connection);
+        var owner = settings.Username;
+        var createSql = !string.IsNullOrWhiteSpace(owner) && IsSafeIdentifier(owner)
+            ? $"CREATE DATABASE \"{database}\" OWNER \"{owner}\""
+            : $"CREATE DATABASE \"{database}\"";
+        using var create = new NpgsqlCommand(createSql, connection);
         create.ExecuteNonQuery();
     }
+
+    private static string QuoteLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 
     private static NpgsqlConnectionStringBuilder WithPostgreSqlPort(NpgsqlConnectionStringBuilder settings, int port) =>
         new(settings.ConnectionString)
@@ -377,11 +465,13 @@ public static class LocalDatabaseLauncher
         {
             FileName = executable,
             Arguments = arguments,
+            WorkingDirectory = binDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardError = true,
             RedirectStandardOutput = true
         };
+        start.Environment["PATH"] = binDirectory + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? "");
 
         using var process = Process.Start(start)
                             ?? throw new InvalidOperationException($"{fileName} could not be started.");
