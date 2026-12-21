@@ -9,7 +9,20 @@ Aplikacja może działać na czterech bazach o tej samej funkcjonalności. Wybó
 - **BTDB ObjectDB** — baza obiektowa. Kolekcje, fiszki i słownik są obiektami z zagnieżdżonymi dokumentami, kluczami głównymi i dodatkowymi oraz transakcjami. Katalog `objectdb` w danych aplikacji.
 - **MongoDB** — baza dokumentowa. Kolekcje odpowiadają diagramowi NoSQL, a fiszka, statystyki gier i znaczenia słownika są dokumentami osadzonymi. Ranking korzysta z agregacji, a wyszukiwanie słów z indeksów.
 
-Domyślne połączenia lokalne są w `Linguibuddy/database.settings.json`. Można je nadpisać zmiennymi `LINGUIBUDDY_POSTGRES`, `LINGUIBUDDY_MONGO` i `LINGUIBUDDY_MONGO_DATABASE`. Jeśli wybrana baza nie odpowiada przy starcie, aplikacja wraca do SQLite i pokazuje ostrzeżenie w ustawieniach.
+Domyślne połączenia lokalne są w `Linguibuddy/database.settings.json`. Można je nadpisać zmiennymi `LINGUIBUDDY_POSTGRES`, `LINGUIBUDDY_MONGO` i `LINGUIBUDDY_MONGO_DATABASE`.
+
+PostgreSQL i MongoDB muszą być zainstalowane. Sam instalator nie wystarczy, jeśli usługa nie działa albo logowanie nie zgadza się z `database.settings.json`. Przy starcie aplikacja najpierw próbuje połączyć się z `127.0.0.1`. Gdy to połączenie działa, korzysta z istniejącego serwera. Gdy port jest wolny albo serwer odrzuca login `linguibuddy`, aplikacja uruchamia własną instancję w katalogu danych (`postgres-data` albo `mongo-data`), zakłada użytkownika i bazę z pliku ustawień i łączy się z nią. `pg_ctl`, `initdb` i `mongod` muszą być na PATH albo w standardowym katalogu instalacji, na Windows także w `Program Files`. Jeśli programów nie ma, aplikacja wraca do SQLite i pokazuje ostrzeżenie w ustawieniach.
+
+Ręczne uruchomienie, gdy wolisz usługę systemową z tym samym loginem:
+
+```bash
+# PostgreSQL: użytkownik linguibuddy, hasło linguibuddy, baza linguibuddy
+sudo service postgresql start
+# MongoDB
+sudo service mongod start
+```
+
+Na Windows te same serwery to usługi `postgresql-x64-…` i `MongoDB`. Jeśli usługa PostgreSQL działa na koncie `postgres` z innym hasłem, aplikacja i tak uruchomi własną instancję, o ile znajdzie `pg_ctl` i `initdb`.
 
 ## Użyte zasoby i ich licencje
 

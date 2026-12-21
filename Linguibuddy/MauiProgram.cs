@@ -169,7 +169,8 @@ public static class MauiProgram
 
         try
         {
-            ProbeProvider(active, storage, settings);
+            // Starting a local server can take several seconds. Do that off the WinUI thread.
+            settings = Task.Run(() => ProbeProvider(active, storage, settings)).GetAwaiter().GetResult();
             RegisterProvider(builder, active, storage, settings);
         }
         catch (Exception ex)
@@ -182,21 +183,35 @@ public static class MauiProgram
         builder.Services.AddSingleton<IDatabaseSelection>(new DatabaseSelection(storage, active, warning));
     }
 
-    private static void ProbeProvider(DatabaseProvider provider, string storage, DatabaseSettings settings)
+    private static DatabaseSettings ProbeProvider(DatabaseProvider provider, string storage, DatabaseSettings settings)
     {
         switch (provider)
         {
             case DatabaseProvider.PostgreSql:
-                ProbePostgreSql(settings.PostgreSql);
-                break;
+                var postgreSql = LocalDatabaseLauncher.EnsurePostgreSql(settings.PostgreSql, storage);
+                ProbePostgreSql(postgreSql);
+                return new DatabaseSettings
+                {
+                    PostgreSql = postgreSql,
+                    MongoDb = settings.MongoDb,
+                    MongoDatabase = settings.MongoDatabase
+                };
             case DatabaseProvider.MongoDb:
-                ProbeMongo(settings.MongoDb);
-                break;
+                var mongoDb = LocalDatabaseLauncher.EnsureMongo(settings.MongoDb, storage);
+                ProbeMongo(mongoDb);
+                return new DatabaseSettings
+                {
+                    PostgreSql = settings.PostgreSql,
+                    MongoDb = mongoDb,
+                    MongoDatabase = settings.MongoDatabase
+                };
             case DatabaseProvider.ObjectDb:
                 // The live context is opened once in RegisterProvider. A probe open
                 // would keep the Windows file lock and prevent that second open.
                 break;
         }
+
+        return settings;
     }
 
     private static void RegisterProvider(MauiAppBuilder builder, DatabaseProvider provider, string storage,
@@ -260,13 +275,16 @@ public static class MauiProgram
 
     private static void ProbePostgreSql(string connectionString)
     {
-        using var connection = new Npgsql.NpgsqlConnection(connectionString);
+        var settings = new Npgsql.NpgsqlConnectionStringBuilder(connectionString) { Timeout = 3 };
+        using var connection = new Npgsql.NpgsqlConnection(settings.ConnectionString);
         connection.Open();
     }
 
     private static void ProbeMongo(string connectionString)
     {
-        var client = new MongoDB.Driver.MongoClient(connectionString);
+        var clientSettings = MongoDB.Driver.MongoClientSettings.FromConnectionString(connectionString);
+        clientSettings.ServerSelectionTimeout = TimeSpan.FromSeconds(3);
+        var client = new MongoDB.Driver.MongoClient(clientSettings);
         client.GetDatabase("admin").RunCommand<MongoDB.Bson.BsonDocument>(new MongoDB.Bson.BsonDocument("ping", 1));
     }
 }
