@@ -3,6 +3,7 @@ using FluentAssertions;
 using Linguibuddy.Data;
 using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
+using Linguibuddy.Repositories;
 using Linguibuddy.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +27,7 @@ public class CollectionServiceTests : IDisposable
 
         A.CallTo(() => _auth.CurrentUserId).Returns(_userId);
 
-        _sut = new CollectionService(_db, _auth);
+        _sut = new CollectionService(new EfCollectionRepository(_db), _auth);
     }
 
     public void Dispose()

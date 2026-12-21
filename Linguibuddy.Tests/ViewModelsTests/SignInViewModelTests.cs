@@ -3,6 +3,7 @@ using Firebase.Auth;
 using FluentAssertions;
 using Linguibuddy.Data;
 using Linguibuddy.Interfaces;
+using Linguibuddy.Repositories;
 using Linguibuddy.Models;
 using Linguibuddy.ViewModels;
 using LocalizationResourceManager.Maui;
@@ -33,7 +34,8 @@ public class SignInViewModelTests
             appUserService,
             null!,
             _services,
-            collectionService
+            collectionService,
+            A.Fake<IDatabaseSelection>()
         }));
 
         var options = new DbContextOptionsBuilder<DataContext>()
@@ -42,7 +44,8 @@ public class SignInViewModelTests
         _dataContext = new DataContext(options);
 
 
-        _viewModel = new TestableSignInViewModel(null!, _services, _dataContext, _settingsViewModel);
+        _viewModel = new TestableSignInViewModel(null!, _services, new EfUserAccountRepository(_dataContext),
+            _settingsViewModel);
     }
 
     [Fact]
@@ -128,8 +131,8 @@ public class SignInViewModelTests
     private class TestableSignInViewModel : SignInViewModel
     {
         public TestableSignInViewModel(FirebaseAuthClient authClient, IServiceProvider services,
-            DataContext dataContext, SettingsViewModel settingsViewModel)
-            : base(authClient, services, dataContext, settingsViewModel)
+            IUserAccountRepository accounts, SettingsViewModel settingsViewModel)
+            : base(authClient, services, accounts, settingsViewModel)
         {
         }
 

@@ -1,22 +1,20 @@
 ﻿using System.Diagnostics;
-using Linguibuddy.Data;
 using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
-using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 
 namespace Linguibuddy.Services;
 
 public class DictionaryApiService : IDictionaryApiService
 {
-    private readonly DataContext _context;
+    private readonly IDictionaryWordRepository _words;
     private readonly HttpClient _httpClient;
     private readonly IPexelsImageService _pexelsService;
 
-    public DictionaryApiService(HttpClient httpClient, DataContext context, IPexelsImageService pexelsService)
+    public DictionaryApiService(HttpClient httpClient, IDictionaryWordRepository words, IPexelsImageService pexelsService)
     {
         _httpClient = httpClient;
-        _context = context;
+        _words = words;
         _pexelsService = pexelsService;
     }
 
@@ -29,12 +27,7 @@ public class DictionaryApiService : IDictionaryApiService
 
         try
         {
-            var localWord = await _context.DictionaryWords
-                .Include(w => w.Phonetics)
-                .Include(w => w.Meanings)
-                .ThenInclude(m => m.Definitions)
-                .FirstOrDefaultAsync(w => w.Word.ToLower() == searchWord);
-
+            var localWord = await _words.GetByWordAsync(searchWord);
             if (localWord != null)
             {
                 Debug.WriteLine($"[CACHE] Słowo '{searchWord}' znalezione w lokalnej bazie.");
@@ -79,7 +72,6 @@ public class DictionaryApiService : IDictionaryApiService
                                         ?.Audio
                                     ?? "";
 
-                //próba pobrania też zdjęcia do słowa od razu
                 try
                 {
                     var imageUrl = await _pexelsService.GetImageUrlAsync(fetchedWord.Word);
@@ -92,10 +84,7 @@ public class DictionaryApiService : IDictionaryApiService
 
                 try
                 {
-                    _context.DictionaryWords.Add(fetchedWord);
-
-                    await _context.SaveChangesAsync();
-
+                    await _words.AddAsync(fetchedWord);
                     Debug.WriteLine($"[API] Pobrano i zapisano słowo '{fetchedWord.Word}' do bazy.");
                 }
                 catch (Exception dbEx)
@@ -114,60 +103,32 @@ public class DictionaryApiService : IDictionaryApiService
         return null;
     }
 
-    // not used currently
     public async Task<List<DictionaryWord>> GetRandomWordsForGameAsync(int count = 4)
     {
-        var validIds = await _context.DictionaryWords
-            .Where(w => !string.IsNullOrEmpty(w.Audio) && !string.IsNullOrEmpty(w.Phonetic))
-            .Select(w => w.Id)
-            .ToListAsync();
-
-        if (validIds.Count < count)
-        {
-            if (validIds.Count == 0) return new List<DictionaryWord>();
-
-            count = validIds.Count;
-        }
-
-        var random = new Random();
-        var selectedIds = validIds
-            .OrderBy(x => random.Next())
-            .Take(count)
-            .ToList();
-
-        var randomWords = await _context.DictionaryWords
-            .Where(w => selectedIds.Contains(w.Id))
-            .ToListAsync();
-
-        return randomWords;
+        var validIds = await _words.GetIdsWithAudioAndPhoneticAsync();
+        return await PickRandomAsync(validIds, count);
     }
 
-    // not used currently
     public async Task<List<DictionaryWord>> GetRandomWordsWithImagesAsync(int count = 4)
     {
-        var validIds = await _context.DictionaryWords
-            .Where(w => !string.IsNullOrEmpty(w.Audio)
-                        && !string.IsNullOrEmpty(w.Phonetic)
-                        && !string.IsNullOrEmpty(w.ImageUrl))
-            .Select(w => w.Id)
-            .ToListAsync();
+        var validIds = await _words.GetIdsWithImagesAsync();
+        return await PickRandomAsync(validIds, count);
+    }
 
+    private async Task<List<DictionaryWord>> PickRandomAsync(List<int> validIds, int count)
+    {
         if (validIds.Count < count)
         {
-            if (validIds.Count == 0) return new List<DictionaryWord>();
+            if (validIds.Count == 0) return [];
             count = validIds.Count;
         }
 
         var random = new Random();
         var selectedIds = validIds
-            .OrderBy(x => random.Next())
+            .OrderBy(_ => random.Next())
             .Take(count)
             .ToList();
 
-        var randomWords = await _context.DictionaryWords
-            .Where(w => selectedIds.Contains(w.Id))
-            .ToListAsync();
-
-        return randomWords;
+        return await _words.GetByIdsAsync(selectedIds);
     }
 }

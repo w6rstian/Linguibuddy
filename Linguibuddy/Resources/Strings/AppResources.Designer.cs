@@ -504,9 +504,21 @@ namespace Linguibuddy.Resources.Strings {
         /// <summary>
         ///   Looks up a localized string similar to Database error.
         /// </summary>
+        internal static string Database {
+            get {
+                return ResourceManager.GetString("Database", resourceCulture);
+            }
+        }
+        
         internal static string DatabaseError {
             get {
                 return ResourceManager.GetString("DatabaseError", resourceCulture);
+            }
+        }
+        
+        internal static string DatabaseRestartRequired {
+            get {
+                return ResourceManager.GetString("DatabaseRestartRequired", resourceCulture);
             }
         }
         

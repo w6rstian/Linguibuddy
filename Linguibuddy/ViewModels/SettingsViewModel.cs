@@ -18,6 +18,7 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IAppUserService _appUserService;
     private readonly FirebaseAuthClient _authClient;
     private readonly ICollectionService _collectionService;
+    private readonly IDatabaseSelection _databaseSelection;
     private readonly ILocalizationResourceManager _resourceManager;
     private readonly IServiceProvider _services;
 
@@ -29,24 +30,36 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private string _translationApiName;
 
+    [ObservableProperty] private DatabaseProvider _selectedDatabase;
+
+    [ObservableProperty] private string _databaseStatus = string.Empty;
+
     public SettingsViewModel(
         ILocalizationResourceManager resourceManager,
         IAppUserService appUserService,
         FirebaseAuthClient authClient,
         IServiceProvider services,
-        ICollectionService collectionService)
+        ICollectionService collectionService,
+        IDatabaseSelection databaseSelection)
     {
         _resourceManager = resourceManager;
         _appUserService = appUserService;
         _authClient = authClient;
         _services = services;
         _collectionService = collectionService;
+        _databaseSelection = databaseSelection;
 
         LoadLanguage();
         LoadTheme();
         UpdateThemeName();
         UpdateApiName();
+        SelectedDatabase = databaseSelection.Selected;
+        DatabaseStatus = databaseSelection.StartupWarning
+                         ?? $"Active: {DatabaseProviderNames.DisplayName(databaseSelection.Active)}";
+        _databaseSelectionReady = true;
     }
+
+    public IReadOnlyList<DatabaseProvider> AvailableDatabases => _databaseSelection.Available;
 
     public IReadOnlyList<DifficultyLevel> AvailableDifficulties { get; }
         = Enum.GetValues(typeof(DifficultyLevel)).Cast<DifficultyLevel>().ToList();
@@ -70,6 +83,20 @@ public partial class SettingsViewModel : ObservableObject
                 Debug.WriteLine($"Błąd zapisu poziomu trudności: {ex.Message}");
             }
         });
+    }
+
+    private bool _databaseSelectionReady;
+
+    partial void OnSelectedDatabaseChanged(DatabaseProvider value)
+    {
+        if (!_databaseSelectionReady)
+            return;
+
+        if (value == _databaseSelection.Selected)
+            return;
+
+        _databaseSelection.Select(value);
+        DatabaseStatus = AppResources.DatabaseRestartRequired;
     }
 
     partial void OnSelectedLessonLengthChanged(int value)

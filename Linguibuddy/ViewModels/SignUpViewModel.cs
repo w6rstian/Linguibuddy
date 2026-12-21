@@ -2,17 +2,16 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Firebase.Auth;
-using Linguibuddy.Data;
+using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
 using Linguibuddy.Views;
-using Microsoft.EntityFrameworkCore;
 
 namespace Linguibuddy.ViewModels;
 
 public partial class SignUpViewModel : ObservableObject
 {
     private readonly FirebaseAuthClient _authClient;
-    private readonly DataContext _db;
+    private readonly IUserAccountRepository _accounts;
     private readonly IServiceProvider _services;
 
     [ObservableProperty] private string _email;
@@ -27,11 +26,11 @@ public partial class SignUpViewModel : ObservableObject
 
     [ObservableProperty] private string _username;
 
-    public SignUpViewModel(FirebaseAuthClient authClient, IServiceProvider services, DataContext dataContext)
+    public SignUpViewModel(FirebaseAuthClient authClient, IServiceProvider services, IUserAccountRepository accounts)
     {
         _authClient = authClient;
         _services = services;
-        _db = dataContext;
+        _accounts = accounts;
         LabelUsernameErrorOpacity = 0;
         LabelEmailErrorOpacity = 0;
         LabelPasswordErrorOpacity = 0;
@@ -99,31 +98,25 @@ public partial class SignUpViewModel : ObservableObject
 
     protected virtual async Task<AppUser?> FindAppUserAsync(string uid)
     {
-        return await _db.AppUsers.FindAsync(uid);
+        return await _accounts.FindAsync(uid);
     }
 
     protected virtual async Task AddAppUserAsync(AppUser appUser)
     {
-        _db.AppUsers.Add(appUser);
-        await _db.SaveChangesAsync();
+        await _accounts.AddAsync(appUser);
     }
 
     protected virtual async Task InitializeUserAchievementsAsync(string userId)
     {
-        var allAchievements = await _db.Achievements.ToListAsync();
-
-        foreach (var achievement in allAchievements)
+        var allAchievements = await _accounts.GetAchievementsAsync();
+        var userAchievements = allAchievements.Select(achievement => new UserAchievement
         {
-            var userAchievement = new UserAchievement
-            {
-                AppUserId = userId,
-                AchievementId = achievement.Id,
-                IsUnlocked = false
-            };
-            _db.UserAchievements.Add(userAchievement);
-        }
+            AppUserId = userId,
+            AchievementId = achievement.Id,
+            IsUnlocked = false
+        });
 
-        await _db.SaveChangesAsync();
+        await _accounts.AddUserAchievementsAsync(userAchievements);
     }
 
     protected virtual void NavigateToMainPage()

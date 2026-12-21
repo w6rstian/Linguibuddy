@@ -4,6 +4,7 @@ using Linguibuddy.Data;
 using Linguibuddy.Helpers;
 using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
+using Linguibuddy.Repositories;
 using Linguibuddy.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,11 +28,11 @@ public class AchievementServiceTests : IDisposable
         _db = new DataContext(options);
         _auth = A.Fake<IAuthService>();
         _appUserService = A.Fake<IAppUserService>();
-        _repo = A.Fake<IAchievementRepository>();
 
         A.CallTo(() => _auth.CurrentUserId).Returns(_userId);
 
-        _sut = new AchievementService(_db, _auth, _appUserService, _repo);
+        _repo = new AchievementRepository(_db, _auth);
+        _sut = new AchievementService(_auth, _appUserService, _repo);
     }
 
     public void Dispose()
@@ -62,7 +63,6 @@ public class AchievementServiceTests : IDisposable
         _db.UserAchievements.Add(userAchievement);
         await _db.SaveChangesAsync();
 
-        A.CallTo(() => _repo.GetUserAchievementsAsync()).Returns(new List<UserAchievement> { userAchievement });
         A.CallTo(() => _appUserService.GetUserPointsAsync()).Returns(150);
         A.CallTo(() => _appUserService.GetUserBestStreakAsync()).Returns(0);
 
@@ -97,7 +97,6 @@ public class AchievementServiceTests : IDisposable
         _db.UserAchievements.Add(userAchievement);
         await _db.SaveChangesAsync();
 
-        A.CallTo(() => _repo.GetUserAchievementsAsync()).Returns(new List<UserAchievement> { userAchievement });
         A.CallTo(() => _appUserService.GetUserPointsAsync()).Returns(50);
 
         // Act
@@ -131,7 +130,6 @@ public class AchievementServiceTests : IDisposable
         _db.UserAchievements.Add(userAchievement);
         await _db.SaveChangesAsync();
 
-        A.CallTo(() => _repo.GetUserAchievementsAsync()).Returns(new List<UserAchievement> { userAchievement });
         A.CallTo(() => _appUserService.GetUserPointsAsync()).Returns(0);
         A.CallTo(() => _appUserService.GetUserBestStreakAsync()).Returns(10);
 
@@ -147,9 +145,6 @@ public class AchievementServiceTests : IDisposable
     [Fact]
     public async Task CheckAchievementsAsync_ShouldDoNothing_WhenNoAchievementsFound()
     {
-        // Arrange
-        A.CallTo(() => _repo.GetUserAchievementsAsync()).Returns(new List<UserAchievement>());
-
         // Act
         await _sut.CheckAchievementsAsync();
 
@@ -181,7 +176,6 @@ public class AchievementServiceTests : IDisposable
         _db.UserAchievements.Add(userAchievement);
         await _db.SaveChangesAsync();
 
-        A.CallTo(() => _repo.GetUserAchievementsAsync()).Returns(new List<UserAchievement> { userAchievement });
         A.CallTo(() => _appUserService.GetUserPointsAsync()).Returns(150);
 
         // Act

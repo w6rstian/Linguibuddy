@@ -7,8 +7,13 @@ using Firebase.Auth;
 using Firebase.Auth.Providers;
 using Firebase.Auth.Repository;
 using Linguibuddy.Data;
+using Linguibuddy.Data.Mongo;
+using Linguibuddy.Data.ObjectDb;
+using Linguibuddy.Helpers;
 using Linguibuddy.Interfaces;
 using Linguibuddy.Repositories;
+using Linguibuddy.Repositories.Mongo;
+using Linguibuddy.Repositories.ObjectDb;
 using Linguibuddy.Resources.Strings;
 using Linguibuddy.Services;
 using Linguibuddy.ViewModels;
@@ -65,12 +70,7 @@ public static class MauiProgram
         if (string.IsNullOrEmpty(pexelsApiKey))
             throw new Exception("Nie znaleziono klucza PEXELS_API_KEY w JSON.");
 
-        builder.Services.AddDbContext<DataContext>(options =>
-            {
-                var dbPath = Path.Combine(FileSystem.AppDataDirectory, "database.db");
-                options.UseSqlite($"Data Source={dbPath}");
-            }
-        );
+        RegisterDatabase(builder);
 
         builder.Services.AddTransient<MainPage, MainViewModel>();
         builder.Services.AddTransient<DictionaryPage, DictionaryViewModel>();
@@ -115,9 +115,7 @@ public static class MauiProgram
         builder.Services.AddTransient<ICollectionService, CollectionService>();
         builder.Services.AddTransient<ISpacedRepetitionService, SpacedRepetitionService>();
         builder.Services.AddTransient<IAchievementService, AchievementService>();
-        builder.Services.AddTransient<IUserLearningDayRepository, UserLearningDayRepository>();
-        builder.Services.AddTransient<IAppUserRepository, AppUserRepository>();
-        builder.Services.AddTransient<IAchievementRepository, AchievementRepository>();
+        // Database repositories are registered in RegisterDatabase.
         builder.Services.AddTransient<ILearningService, LearningService>();
         builder.Services.AddTransient<IAuthService, FirebaseAuthService>();
         builder.Services.AddTransient<IAppUserService, AppUserService>();
@@ -152,14 +150,122 @@ public static class MauiProgram
 
         using (var scope = app.Services.CreateScope())
         {
-            var context = scope.ServiceProvider.GetRequiredService<DataContext>();
-
-            // ODKOMENTUJ TĘ LINIJKĘ, ABY ZRESETOWAĆ BAZĘ:
-            //context.Database.EnsureDeleted();
-
-            context.Database.EnsureCreated();
+            var initializer = scope.ServiceProvider.GetRequiredService<IDatabaseInitializer>();
+            initializer.InitializeAsync().GetAwaiter().GetResult();
         }
 
         return app;
+    }
+
+    private static void RegisterDatabase(MauiAppBuilder builder)
+    {
+        var storage = FileSystem.AppDataDirectory;
+        var requested = DatabaseSelection.Read(storage);
+        var settings = DatabaseSettings.Load();
+        var active = requested;
+        string? warning = null;
+
+        try
+        {
+            ProbeProvider(active, storage, settings);
+            RegisterProvider(builder, active, storage, settings);
+        }
+        catch (Exception ex)
+        {
+            warning = $"{DatabaseProviderNames.DisplayName(requested)} is unavailable ({ex.Message}). SQLite is in use.";
+            active = DatabaseProvider.Sqlite;
+            RegisterProvider(builder, active, storage, settings);
+        }
+
+        builder.Services.AddSingleton<IDatabaseSelection>(new DatabaseSelection(storage, active, warning));
+    }
+
+    private static void ProbeProvider(DatabaseProvider provider, string storage, DatabaseSettings settings)
+    {
+        switch (provider)
+        {
+            case DatabaseProvider.PostgreSql:
+                ProbePostgreSql(settings.PostgreSql);
+                break;
+            case DatabaseProvider.MongoDb:
+                ProbeMongo(settings.MongoDb);
+                break;
+            case DatabaseProvider.ObjectDb:
+                using (var probe = new ObjectDbContext(Path.Combine(storage, "objectdb")))
+                {
+                }
+                break;
+        }
+    }
+
+    private static void RegisterProvider(MauiAppBuilder builder, DatabaseProvider provider, string storage,
+        DatabaseSettings settings)
+    {
+        switch (provider)
+        {
+            case DatabaseProvider.PostgreSql:
+                builder.Services.AddDbContext<DataContext>(options =>
+                    options.UseNpgsql(settings.PostgreSql, npgsql =>
+                    {
+                        npgsql.MapEnum<DifficultyLevel>("difficulty_level");
+                        npgsql.MapEnum<AchievementUnlockType>("achievement_unlock_type");
+                        npgsql.MapEnum<FlashcardStage>("flashcard_progress");
+                    }));
+                RegisterEfRepositories(builder);
+                break;
+
+            case DatabaseProvider.ObjectDb:
+                var objectDb = new ObjectDbContext(Path.Combine(storage, "objectdb"));
+                builder.Services.AddSingleton(objectDb);
+                builder.Services.AddSingleton<IDatabaseInitializer, ObjectDbInitializer>();
+                builder.Services.AddSingleton<ICollectionRepository, ObjectDbCollectionRepository>();
+                builder.Services.AddSingleton<IDictionaryWordRepository, ObjectDbDictionaryWordRepository>();
+                builder.Services.AddSingleton<IUserAccountRepository, ObjectDbUserAccountRepository>();
+                builder.Services.AddSingleton<IAppUserRepository, ObjectDbAppUserRepository>();
+                builder.Services.AddSingleton<IAchievementRepository, ObjectDbAchievementRepository>();
+                builder.Services.AddSingleton<IUserLearningDayRepository, ObjectDbUserLearningDayRepository>();
+                break;
+
+            case DatabaseProvider.MongoDb:
+                var mongo = new MongoDatabase(settings.MongoDb, settings.MongoDatabase);
+                builder.Services.AddSingleton(mongo);
+                builder.Services.AddSingleton<IDatabaseInitializer, MongoDatabaseInitializer>();
+                builder.Services.AddSingleton<ICollectionRepository, MongoCollectionRepository>();
+                builder.Services.AddSingleton<IDictionaryWordRepository, MongoDictionaryWordRepository>();
+                builder.Services.AddSingleton<IUserAccountRepository, MongoUserAccountRepository>();
+                builder.Services.AddSingleton<IAppUserRepository, MongoAppUserRepository>();
+                builder.Services.AddSingleton<IAchievementRepository, MongoAchievementRepository>();
+                builder.Services.AddSingleton<IUserLearningDayRepository, MongoUserLearningDayRepository>();
+                break;
+
+            default:
+                var dbPath = Path.Combine(storage, "database.db");
+                builder.Services.AddDbContext<DataContext>(options => options.UseSqlite($"Data Source={dbPath}"));
+                RegisterEfRepositories(builder);
+                break;
+        }
+    }
+
+    private static void RegisterEfRepositories(MauiAppBuilder builder)
+    {
+        builder.Services.AddTransient<IDatabaseInitializer, EfDatabaseInitializer>();
+        builder.Services.AddTransient<ICollectionRepository, EfCollectionRepository>();
+        builder.Services.AddTransient<IDictionaryWordRepository, EfDictionaryWordRepository>();
+        builder.Services.AddTransient<IUserAccountRepository, EfUserAccountRepository>();
+        builder.Services.AddTransient<IAppUserRepository, AppUserRepository>();
+        builder.Services.AddTransient<IAchievementRepository, AchievementRepository>();
+        builder.Services.AddTransient<IUserLearningDayRepository, UserLearningDayRepository>();
+    }
+
+    private static void ProbePostgreSql(string connectionString)
+    {
+        using var connection = new Npgsql.NpgsqlConnection(connectionString);
+        connection.Open();
+    }
+
+    private static void ProbeMongo(string connectionString)
+    {
+        var client = new MongoDB.Driver.MongoClient(connectionString);
+        client.GetDatabase("admin").RunCommand<MongoDB.Bson.BsonDocument>(new MongoDB.Bson.BsonDocument("ping", 1));
     }
 }

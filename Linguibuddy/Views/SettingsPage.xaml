@@ -10,7 +10,7 @@
     <ScrollView Margin="0,50">
         <VerticalStackLayout Spacing="50" Margin="20,0,20,0" Padding="0,0,0,0">
             <Grid ColumnDefinitions="*,*"
-                  RowDefinitions="*,*,*"
+                  RowDefinitions="*,*,*,*"
                   MaximumWidthRequest="500"
                   RowSpacing="20">
 
@@ -74,7 +74,30 @@
                     </Border>
                 </ContentView>
 
+                <ContentView Grid.ColumnSpan="2"
+                             Grid.Row="3"
+                             HorizontalOptions="Fill">
+                    <Border Style="{StaticResource SettingsRoundedBorder}">
+                        <Grid ColumnDefinitions="*,*" Padding="12,0">
+                            <Label Text="{loc:Translate Database}"
+                                   VerticalOptions="Center"
+                                   HorizontalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                            <Picker Grid.Column="1"
+                                    ItemsSource="{Binding AvailableDatabases}"
+                                    SelectedItem="{Binding SelectedDatabase}"
+                                    TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}"
+                                    TitleColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+                        </Grid>
+                    </Border>
+                </ContentView>
+
             </Grid>
+
+            <Label Text="{Binding DatabaseStatus}"
+                   TextColor="{AppThemeBinding Light=Black, Dark=White}"
+                   HorizontalTextAlignment="Center"
+                   Margin="10,0" />
 
             <VerticalStackLayout>
                 <Label
