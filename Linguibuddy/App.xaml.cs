@@ -1,5 +1,5 @@
 ﻿using Firebase.Auth;
-using Linguibuddy.Data;
+using Linguibuddy.Interfaces;
 using Linguibuddy.Views;
 
 namespace Linguibuddy;
@@ -17,11 +17,10 @@ public partial class App : Application
         {
             var authClient = IPlatformApplication.Current.Services.GetRequiredService<FirebaseAuthClient>();
             var user = authClient.User;
-            if (
-                user is null ||
-                !IPlatformApplication.Current.Services.GetRequiredService<DataContext>()
-                    .AppUsers
-                    .Any(au => au.Id == user.Uid))
+            var accounts = IPlatformApplication.Current.Services.GetRequiredService<IUserAccountRepository>();
+            var userExists = user is not null
+                && Task.Run(() => accounts.ExistsAsync(user.Uid)).GetAwaiter().GetResult();
+            if (!userExists)
             {
                 var signInPage = IPlatformApplication.Current.Services.GetService<SignInPage>();
 

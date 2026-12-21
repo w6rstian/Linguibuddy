@@ -4,6 +4,7 @@ using FluentAssertions;
 using Linguibuddy.Data;
 using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
+using Linguibuddy.Repositories;
 using Linguibuddy.Services;
 using Linguibuddy.Tests.FakeHelpers;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,7 @@ public class DictionaryApiServiceTests
             BaseAddress = new Uri("https://api.dictionaryapi.dev/api/v2/entries/en/")
         };
 
-        _sut = new DictionaryApiService(_httpClient, _context, _pexelsService);
+        _sut = new DictionaryApiService(_httpClient, new EfDictionaryWordRepository(_context), _pexelsService);
     }
 
     [Fact]

@@ -9,4 +9,6 @@ public static class Constants
     public const string AppThemeKey = "AppTheme";
 
     public const string LanguageKey = "Language";
+
+    public const string DatabaseProviderKey = "DatabaseProvider";
 }

@@ -1,55 +1,43 @@
-﻿using Linguibuddy.Data;
-using Linguibuddy.Interfaces;
+﻿using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
-using Microsoft.EntityFrameworkCore;
 
 namespace Linguibuddy.Services;
 
 public class CollectionService : ICollectionService
 {
     private readonly IAuthService _authService;
-    private readonly DataContext _context;
+    private readonly ICollectionRepository _collections;
 
-    public CollectionService(DataContext context, IAuthService authService)
+    public CollectionService(ICollectionRepository collections, IAuthService authService)
     {
-        _context = context;
+        _collections = collections;
         _authService = authService;
     }
 
-    public async Task<List<WordCollection>> GetUserCollectionsAsync()
+    public Task<List<WordCollection>> GetUserCollectionsAsync()
     {
-        var userId = GetUserId();
-        return await _context.WordCollections
-            .Where(c => c.UserId == userId)
-            .Include(c => c.Items)
-            .ToListAsync();
+        return _collections.GetUserCollectionsAsync(GetUserId());
     }
 
-    public async Task<WordCollection?> GetCollection(int id)
+    public Task<WordCollection?> GetCollection(int id)
     {
-        return await _context.WordCollections
-            .Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.Id == id);
+        return _collections.GetCollectionAsync(id);
     }
 
     public async Task CreateCollectionAsync(string name)
     {
         var userId = GetUserId();
-        var newCollection = new WordCollection { Name = name, UserId = userId };
-        _context.WordCollections.Add(newCollection);
-        await _context.SaveChangesAsync();
+        await _collections.AddCollectionAsync(new WordCollection { Name = name, UserId = userId });
     }
 
-    public async Task UpdateCollectionAsync(WordCollection collection)
+    public Task UpdateCollectionAsync(WordCollection collection)
     {
-        _context.WordCollections.Update(collection);
-        await _context.SaveChangesAsync();
+        return _collections.UpdateCollectionAsync(collection);
     }
 
-    public async Task DeleteCollectionAsync(WordCollection collection)
+    public Task DeleteCollectionAsync(WordCollection collection)
     {
-        _context.WordCollections.Remove(collection);
-        await _context.SaveChangesAsync();
+        return _collections.DeleteCollectionAsync(collection);
     }
 
     public async Task RenameCollectionAsync(WordCollection collection, string newName)
@@ -58,64 +46,39 @@ public class CollectionService : ICollectionService
         await UpdateCollectionAsync(collection);
     }
 
-    public async Task<List<CollectionItem>> GetItemsForLearning(int collectionId)
+    public Task<List<CollectionItem>> GetItemsForLearning(int collectionId)
     {
-        return await _context.CollectionItems
-            .Include(i => i.FlashcardProgress)
-            .Where(i => i.CollectionId == collectionId)
-            .OrderBy(i => i.AddedDate)
-            .ToListAsync();
+        return _collections.GetItemsAsync(collectionId);
     }
 
-    // pobranie fiszek do powtórki na dziś
-    public async Task<List<CollectionItem>> GetItemsDueForLearning(int collectionId)
+    public Task<List<CollectionItem>> GetItemsDueForLearning(int collectionId)
     {
-        var today = DateTime.UtcNow;
-
-        return await _context.CollectionItems
-            .Include(i => i.FlashcardProgress)
-            .Where(i => i.CollectionId == collectionId
-                        && i.FlashcardProgress != null
-                        && i.FlashcardProgress.NextReviewDate <= today)
-            .OrderBy(i => i.FlashcardProgress.NextReviewDate)
-            .ToListAsync();
+        return _collections.GetDueItemsAsync(collectionId, DateTime.UtcNow);
     }
 
-    public async Task UpdateFlashcardProgress(Flashcard flashcard)
+    public Task UpdateFlashcardProgress(Flashcard flashcard)
     {
-        _context.Set<Flashcard>().Update(flashcard);
-        await _context.SaveChangesAsync();
+        return _collections.UpdateFlashcardAsync(flashcard);
     }
 
     public async Task<bool> AddCollectionItemFromDtoAsync(int collectionId, FlashcardCreationDto dto)
     {
-        var exists = await _context.CollectionItems.AnyAsync(i =>
-            i.CollectionId == collectionId &&
-            i.Word.ToLower() == dto.Word.ToLower() &&
-            i.PartOfSpeech == dto.PartOfSpeech &&
-            i.Definition == dto.Definition
-        );
-
+        var exists = await _collections.ItemExistsAsync(collectionId, dto.Word, dto.PartOfSpeech, dto.Definition);
         if (exists)
             return false;
 
         var newItem = new CollectionItem
         {
             CollectionId = collectionId,
-
             Word = dto.Word,
             Phonetic = dto.Phonetic,
             Audio = dto.Audio,
             ImageUrl = dto.ImageUrl,
-
             PartOfSpeech = dto.PartOfSpeech,
             Definition = dto.Definition,
             Example = dto.Example,
             SavedTranslation = dto.Translation,
-
             AddedDate = DateTime.UtcNow,
-
-            // SRS init
             FlashcardProgress = new Flashcard
             {
                 NextReviewDate = DateTime.UtcNow,
@@ -125,23 +88,21 @@ public class CollectionService : ICollectionService
             }
         };
 
-        _context.CollectionItems.Add(newItem);
+        await _collections.AddItemAsync(newItem);
 
-        var collection = await _context.WordCollections.FindAsync(collectionId);
+        var collection = await _collections.GetCollectionAsync(collectionId);
         if (collection != null)
         {
             collection.RequiresAiAnalysis = true;
-            _context.WordCollections.Update(collection);
+            await _collections.UpdateCollectionAsync(collection);
         }
 
-        await _context.SaveChangesAsync();
         return true;
     }
 
-    public async Task DeleteCollectionItemAsync(CollectionItem item)
+    public Task DeleteCollectionItemAsync(CollectionItem item)
     {
-        _context.CollectionItems.Remove(item);
-        await _context.SaveChangesAsync();
+        return _collections.DeleteItemAsync(item);
     }
 
     private string GetUserId()
@@ -151,13 +112,4 @@ public class CollectionService : ICollectionService
             throw new UnauthorizedAccessException("Użytkownik nie jest zalogowany.");
         return uid;
     }
-
-    //public async Task<List<string>> GetWordsWithImagesFromCollectionAsync(int collectionId)
-    //{
-    //    return await _context.CollectionItems
-    //        .Where(i => i.CollectionId == collectionId
-    //                    && !string.IsNullOrEmpty(i.ImageUrl))
-    //        .Select(i => i.ImageUrl!)
-    //        .ToListAsync();
-    //}
 }

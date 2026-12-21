@@ -32,4 +32,11 @@ public class CollectionItem
     public DateTime AddedDate { get; set; } = DateTime.UtcNow;
 
     public Flashcard? FlashcardProgress { get; set; }
+
+    /// <summary>
+    ///     JSON snapshot used by PostgreSQL. The flat word fields stay the source of truth for the app.
+    /// </summary>
+    public SavedWordData SavedWordData { get; set; } = new();
+
+    public Linguibuddy.Helpers.FlashcardStage FlashcardStage { get; set; }
 }

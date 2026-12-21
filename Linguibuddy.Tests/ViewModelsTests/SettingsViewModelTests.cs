@@ -13,6 +13,7 @@ public class SettingsViewModelTests
 {
     private readonly IAppUserService _appUserService;
     private readonly ICollectionService _collectionService;
+    private readonly IDatabaseSelection _databaseSelection;
     private readonly ILocalizationResourceManager _resourceManager;
     private readonly IServiceProvider _services;
     private readonly TestableSettingsViewModel _viewModel;
@@ -23,13 +24,24 @@ public class SettingsViewModelTests
         _appUserService = A.Fake<IAppUserService>();
         _services = A.Fake<IServiceProvider>();
         _collectionService = A.Fake<ICollectionService>();
+        _databaseSelection = A.Fake<IDatabaseSelection>();
+        A.CallTo(() => _databaseSelection.Available).Returns(new[]
+        {
+            DatabaseProvider.Sqlite,
+            DatabaseProvider.PostgreSql,
+            DatabaseProvider.ObjectDb,
+            DatabaseProvider.MongoDb
+        });
+        A.CallTo(() => _databaseSelection.Selected).Returns(DatabaseProvider.Sqlite);
+        A.CallTo(() => _databaseSelection.Active).Returns(DatabaseProvider.Sqlite);
 
         _viewModel = new TestableSettingsViewModel(
             _resourceManager,
             _appUserService,
             null!,
             _services,
-            _collectionService);
+            _collectionService,
+            _databaseSelection);
     }
 
     [Fact]
@@ -128,8 +140,9 @@ public class SettingsViewModelTests
             IAppUserService appUserService,
             FirebaseAuthClient authClient,
             IServiceProvider services,
-            ICollectionService collectionService)
-            : base(resourceManager, appUserService, authClient, services, collectionService)
+            ICollectionService collectionService,
+            IDatabaseSelection databaseSelection)
+            : base(resourceManager, appUserService, authClient, services, collectionService, databaseSelection)
         {
         }
 

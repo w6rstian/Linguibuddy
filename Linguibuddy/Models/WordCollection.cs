@@ -48,4 +48,9 @@ public class WordCollection : ObservableObject
     // Analiza AI
     public bool RequiresAiAnalysis { get; set; } = true;
     public string? LastAiAnalysis { get; set; }
+
+    /// <summary>
+    ///     JSON document used by PostgreSQL. SQLite keeps the flat score columns.
+    /// </summary>
+    public GameStatistics GameStatistics { get; set; } = new();
 }

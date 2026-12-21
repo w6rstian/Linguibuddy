@@ -42,4 +42,9 @@ public class AchievementRepository : IAchievementRepository
             .AsNoTracking()
             .CountAsync();
     }
+
+    public async Task SaveChangesAsync()
+    {
+        await _db.SaveChangesAsync();
+    }
 }

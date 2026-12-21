@@ -2,7 +2,9 @@
 using Firebase.Auth;
 using FluentAssertions;
 using Linguibuddy.Data;
+using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
+using Linguibuddy.Repositories;
 using Linguibuddy.ViewModels;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,7 +25,7 @@ public class SignUpViewModelTests
             .Options;
         _dataContext = new DataContext(options);
 
-        _viewModel = new TestableSignUpViewModel(null!, _services, _dataContext);
+        _viewModel = new TestableSignUpViewModel(null!, _services, new EfUserAccountRepository(_dataContext));
     }
 
     [Fact]
@@ -117,8 +119,8 @@ public class SignUpViewModelTests
     private class TestableSignUpViewModel : SignUpViewModel
     {
         public TestableSignUpViewModel(FirebaseAuthClient authClient, IServiceProvider services,
-            DataContext dataContext)
-            : base(authClient, services, dataContext)
+            IUserAccountRepository accounts)
+            : base(authClient, services, accounts)
         {
         }
 

@@ -2,19 +2,17 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Firebase.Auth;
-using Linguibuddy.Data;
+using Linguibuddy.Interfaces;
 using Linguibuddy.Models;
 using Linguibuddy.Resources.Strings;
 using Linguibuddy.Views;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
 
 namespace Linguibuddy.ViewModels;
 
 public partial class SignInViewModel : ObservableObject
 {
     private readonly FirebaseAuthClient _authClient;
-    private readonly DataContext _db;
+    private readonly IUserAccountRepository _accounts;
     private readonly IServiceProvider _services;
     private readonly SettingsViewModel _settingsViewModel;
 
@@ -24,13 +22,13 @@ public partial class SignInViewModel : ObservableObject
 
     [ObservableProperty] private string _password;
 
-    public SignInViewModel(FirebaseAuthClient authClient, IServiceProvider services, DataContext dataContext,
+    public SignInViewModel(FirebaseAuthClient authClient, IServiceProvider services, IUserAccountRepository accounts,
         SettingsViewModel settingsViewModel)
     {
         _authClient = authClient;
         _services = services;
         _settingsViewModel = settingsViewModel;
-        _db = dataContext;
+        _accounts = accounts;
         LabelErrorOpacity = 0;
     }
 
@@ -54,7 +52,7 @@ public partial class SignInViewModel : ObservableObject
         {
             appUser = await FindAppUserAsync(GetAuthUserUid());
         }
-        catch (SqliteException ex)
+        catch (Exception ex)
         {
             Debug.WriteLine($"Database error: {ex.Message}");
             await ShowAlertAsync(AppResources.Error, AppResources.DatabaseError, AppResources.OK);
@@ -99,35 +97,31 @@ public partial class SignInViewModel : ObservableObject
 
     protected virtual async Task<AppUser?> FindAppUserAsync(string uid)
     {
-        return await _db.AppUsers.FindAsync(uid);
+        return await _accounts.FindAsync(uid);
     }
 
     protected virtual async Task AddAppUserAsync(AppUser appUser)
     {
-        _db.AppUsers.Add(appUser);
-        await _db.SaveChangesAsync();
+        await _accounts.AddAsync(appUser);
     }
 
     protected virtual async Task InitializeUserAchievementsAsync(string userId)
     {
-        var allAchievements = await _db.Achievements.ToListAsync();
-        var userAchievements = await _db.UserAchievements
-            .Where(u => u.AppUserId == userId)
-            .ToListAsync();
+        var allAchievements = await _accounts.GetAchievementsAsync();
+        var userAchievements = await _accounts.GetUserAchievementsAsync(userId);
+        var missing = new List<UserAchievement>();
 
         foreach (var achievement in allAchievements)
             if (!userAchievements.Exists(ua => ua.AchievementId == achievement.Id))
-            {
-                var userAchievement = new UserAchievement
+                missing.Add(new UserAchievement
                 {
                     AppUserId = userId,
                     AchievementId = achievement.Id,
                     IsUnlocked = false
-                };
-                _db.UserAchievements.Add(userAchievement);
-            }
+                });
 
-        await _db.SaveChangesAsync();
+        if (missing.Count > 0)
+            await _accounts.AddUserAchievementsAsync(missing);
     }
 
     protected virtual void NavigateToMainPage()

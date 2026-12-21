@@ -634,4 +634,10 @@ w czasie</value>
   <data name="Words" xml:space="preserve">
     <value>słów</value>
   </data>
+  <data name="Database" xml:space="preserve">
+    <value>Baza danych</value>
+  </data>
+  <data name="DatabaseRestartRequired" xml:space="preserve">
+    <value>Uruchom aplikację ponownie, aby użyć wybranej bazy. Każda baza przechowuje własne dane.</value>
+  </data>
 </root>

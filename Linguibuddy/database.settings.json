@@ -1,0 +1,5 @@
+{
+  "PostgreSql": "Host=127.0.0.1;Port=5432;Database=linguibuddy;Username=linguibuddy;Password=linguibuddy",
+  "MongoDb": "mongodb://127.0.0.1:27017",
+  "MongoDatabase": "linguibuddy"
+}

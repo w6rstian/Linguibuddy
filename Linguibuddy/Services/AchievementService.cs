@@ -1,5 +1,4 @@
-﻿using Linguibuddy.Data;
-using Linguibuddy.Helpers;
+﻿using Linguibuddy.Helpers;
 using Linguibuddy.Interfaces;
 
 namespace Linguibuddy.Services;
@@ -11,16 +10,13 @@ public class AchievementService : IAchievementService
     private readonly IAuthService _authService;
 
     private readonly string _currentUserId;
-    private readonly DataContext _db;
 
     public AchievementService(
-        DataContext db,
         IAuthService authService,
         IAppUserService appUserService,
         IAchievementRepository achievementRepository
     )
     {
-        _db = db;
         _authService = authService;
         _currentUserId = _authService.CurrentUserId;
         _appUserService = appUserService;
@@ -63,6 +59,6 @@ public class AchievementService : IAchievementService
             }
         }
 
-        await _db.SaveChangesAsync();
+        await _achievementRepository.SaveChangesAsync();
     }
 }

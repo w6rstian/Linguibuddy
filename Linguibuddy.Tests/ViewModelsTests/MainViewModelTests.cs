@@ -35,7 +35,8 @@ public class MainViewModelTests
             _appUserService,
             null!,
             _services,
-            _collectionService
+            _collectionService,
+            A.Fake<IDatabaseSelection>()
         );
 
         // Passing null for FirebaseAuthClient because we override all its usages
@@ -134,8 +135,9 @@ public class MainViewModelTests
             IAppUserService appUserService,
             FirebaseAuthClient authClient,
             IServiceProvider services,
-            ICollectionService collectionService)
-            : base(resourceManager, appUserService, authClient, services, collectionService)
+            ICollectionService collectionService,
+            IDatabaseSelection databaseSelection)
+            : base(resourceManager, appUserService, authClient, services, collectionService, databaseSelection)
         {
         }
 
