@@ -151,7 +151,9 @@ public static class MauiProgram
         using (var scope = app.Services.CreateScope())
         {
             var initializer = scope.ServiceProvider.GetRequiredService<IDatabaseInitializer>();
-            initializer.InitializeAsync().GetAwaiter().GetResult();
+            // WinUI starts this on the UI thread. Running the initializer there deadlocks
+            // when ObjectDB resumes an async continuation on that same blocked thread.
+            Task.Run(() => initializer.InitializeAsync()).GetAwaiter().GetResult();
         }
 
         return app;
@@ -191,9 +193,8 @@ public static class MauiProgram
                 ProbeMongo(settings.MongoDb);
                 break;
             case DatabaseProvider.ObjectDb:
-                using (var probe = new ObjectDbContext(Path.Combine(storage, "objectdb")))
-                {
-                }
+                // The live context is opened once in RegisterProvider. A probe open
+                // would keep the Windows file lock and prevent that second open.
                 break;
         }
     }

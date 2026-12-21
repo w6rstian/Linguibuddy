@@ -18,7 +18,9 @@ public partial class App : Application
             var authClient = IPlatformApplication.Current.Services.GetRequiredService<FirebaseAuthClient>();
             var user = authClient.User;
             var accounts = IPlatformApplication.Current.Services.GetRequiredService<IUserAccountRepository>();
-            if (user is null || !accounts.ExistsAsync(user.Uid).GetAwaiter().GetResult())
+            var userExists = user is not null
+                && Task.Run(() => accounts.ExistsAsync(user.Uid)).GetAwaiter().GetResult();
+            if (!userExists)
             {
                 var signInPage = IPlatformApplication.Current.Services.GetService<SignInPage>();
 

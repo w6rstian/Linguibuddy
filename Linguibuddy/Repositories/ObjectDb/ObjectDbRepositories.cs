@@ -494,7 +494,7 @@ public class ObjectDbInitializer : IDatabaseInitializer
 
     public async Task InitializeAsync()
     {
-        await _db.WriteLock.WaitAsync();
+        await _db.WriteLock.WaitAsync().ConfigureAwait(false);
         try
         {
             await Task.Run(() =>
@@ -519,7 +519,7 @@ public class ObjectDbInitializer : IDatabaseInitializer
                 }
 
                 tr.Commit();
-            });
+            }).ConfigureAwait(false);
         }
         finally { _db.WriteLock.Release(); }
     }
